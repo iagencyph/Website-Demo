@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><script defer data-preview-inject="true" data-app-id="6a17c9e88a2060d04b00f825" data-preview-type="sandbox" data-rum-app-id="db50c921-10c3-4f12-bccb-950fa174b708" data-rum-client-token="pubfe8a4f2972b412b4556fd67e77f82cb4" data-dd-site="datadoghq.com" src="https://app.base44.com/builder-bridge.js?t=1779945365"></script>
+    <script>
+    (function() {
+        var IGNORE = { SCRIPT: 1, STYLE: 1, LINK: 1, META: 1, NOSCRIPT: 1, TEMPLATE: 1 };
+        const fire = () => window.parent.postMessage({ type: 'IFRAME_CONTENT_READY' }, '*');
+        function check() {
+            var body = document.body;
+            if (!body) return false;
+            for (var idx = 0; idx < body.children.length; idx++) {
+                if (!IGNORE[body.children[idx].tagName]) return true;
+            }
+            return false;
+        }
+        function start() {
+            if (check()) { fire(); return; }
+            var observer = new MutationObserver(function() {
+                if (check()) { fire(); observer.disconnect(); }
+            });
+            observer.observe(document.documentElement, { childList: true, subtree: true });
+        }
+        if (document.body) { start(); }
+        else { document.addEventListener('DOMContentLoaded', start, { once: true }); }
+    })();
+    </script>
+    <script>
+    (function() {
+        if (window.self === window.top) return;
+        var APP_ID = "6a17c9e88a2060d04b00f825";
+        var PREVIEW_TYPE = "sandbox";
+        var on404 = false;
+        var booted = false;
+        function detect() { return !!document.querySelector('[data-source-location^="PageNotFound:"]'); }
+        function payload() { return { app_id: APP_ID, preview_type: PREVIEW_TYPE, url_path: window.location.pathname }; }
+        function tick() {
+            var now = detect();
+            if (now && !on404) {
+                on404 = true;
+                window.parent.postMessage({ type: 'PREVIEW_PAGE_NOT_FOUND', payload: payload() }, '*');
+            } else if (!now && (on404 || !booted)) {
+                // On first tick of a fresh document, emit a cleared signal even when
+                // not currently on a 404 — the parent may have latched is404=true from
+                // a previous document at the same URL (e.g. after an iframe reload).
+                on404 = false;
+                window.parent.postMessage({ type: 'PREVIEW_PAGE_NOT_FOUND_CLEARED', payload: payload() }, '*');
+            }
+            booted = true;
+        }
+        function start() {
+            tick();
+            new MutationObserver(tick).observe(document.body, { childList: true, subtree: true });
+        }
+        if (document.body) { start(); }
+        else { document.addEventListener('DOMContentLoaded', start, { once: true }); }
+    })();
+    </script>
+    <script>
+    (function() {
+        if (window.self === window.top) return;
+        function fire() { window.parent.postMessage({ type: 'REACT_ROOT_HAS_CHILDREN' }, '*'); }
+        function findRoot() {
+            return document.getElementById('root')
+                || document.getElementById('app')
+                || document.querySelector('[data-react-root]');
+        }
+        // One-shot: wait for DOMContentLoaded (static HTML parsed by then, so the
+        // Base44 convention <div id="root"> is either present or not coming),
+        // observe the root's childList until the first element child appears,
+        // then fire and disconnect. No tree-wide subtree observer.
+        function start() {
+            var root = findRoot();
+            if (!root) return;
+            if (root.childElementCount > 0) { fire(); return; }
+            var obs = new MutationObserver(function() {
+                if (root.childElementCount > 0) { fire(); obs.disconnect(); }
+            });
+            obs.observe(root, { childList: true });
+        }
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', start, { once: true });
+        } else { start(); }
+    })();
+    </script>
+    <script>
+    (function() {
+        if (window.self === window.top) return;
+        function postUnsupported(reason) {
+            window.parent.postMessage({
+                type: 'IFRAME_FIRST_CONTENTFUL_PAINT_UNSUPPORTED',
+                payload: { reason: reason, userAgent: navigator.userAgent }
+            }, '*');
+        }
+        if (typeof PerformanceObserver === 'undefined') {
+            postUnsupported('no_performance_observer');
+            return;
+        }
+        try {
+            var obs = new PerformanceObserver(function(list) {
+                var entries = list.getEntries();
+                for (var i = 0; i < entries.length; i++) {
+                    if (entries[i].name === 'first-contentful-paint') {
+                        obs.disconnect();
+                        window.parent.postMessage({ type: 'IFRAME_FIRST_CONTENTFUL_PAINT' }, '*');
+                        return;
+                    }
+                }
+            });
+            obs.observe({ type: 'paint', buffered: true });
+        } catch (e) {
+            postUnsupported('observe_threw:' + (e && e.name ? e.name : 'Error'));
+        }
+    })();
+    </script>
+    <script>
+    (function() {
+        if (window.self === window.top) return;
+        var APP_ID = "6a17c9e88a2060d04b00f825";
+        var PREVIEW_TYPE = "sandbox";
+        var DEPS_PATH = '/node_modules/.vite/deps/';
+        var fired = false;
+        function isViteDep(url) {
+            return typeof url === 'string' && url.indexOf(DEPS_PATH) !== -1;
+        }
+        function looksFailed(entry) {
+            // HTTP failure status (Chrome 109+).
+            if (entry.responseStatus && entry.responseStatus >= 400) return true;
+            // Aborted / blocked / network-error: request ran, nothing decoded.
+            // decodedBodySize === 0 distinguishes from cache hits (Safari has no
+            // deliveryType, so we can't rely on it to exclude cached responses).
+            return entry.transferSize === 0
+                && entry.decodedBodySize === 0
+                && entry.duration > 0
+                && entry.responseEnd > 0;
+        }
+        function report(entry) {
+            if (fired) return;
+            fired = true;
+            window.parent.postMessage({
+                type: 'SANDBOX_VITE_DEPS_404',
+                payload: {
+                    app_id: APP_ID,
+                    preview_type: PREVIEW_TYPE,
+                    url: entry.name,
+                    initiator_type: entry.initiatorType,
+                    response_status: entry.responseStatus
+                }
+            }, '*');
+        }
+        new PerformanceObserver(function(list) {
+            var entries = list.getEntries();
+            for (var i = 0; i < entries.length; i++) {
+                if (isViteDep(entries[i].name) && looksFailed(entries[i])) {
+                    report(entries[i]);
+                    return;
+                }
+            }
+        }).observe({ type: 'resource', buffered: true });
+    })();
+    </script>
+    <script>
+    (function() {
+        if (window.self === window.top) return;
+        if (typeof performance === 'undefined' || typeof performance.getEntriesByType !== 'function') return;
+        var DEPS_PATH = '/node_modules/.vite/deps/';
+        var QUIESCENCE_MS = 1500;
+        var POLL_MS = 500;
+        var fired = false;
+        var intervalId = setInterval(function() {
+            if (fired) return;
+            var entries = performance.getEntriesByType('resource');
+            var lastDepEnd = 0;
+            for (var i = 0; i < entries.length; i++) {
+                if (entries[i].name.indexOf(DEPS_PATH) === -1) continue;
+                if (entries[i].responseEnd > lastDepEnd) lastDepEnd = entries[i].responseEnd;
+            }
+            if (lastDepEnd === 0) return;
+            if (performance.now() - lastDepEnd >= QUIESCENCE_MS) {
+                fired = true;
+                clearInterval(intervalId);
+                window.parent.postMessage({ type: 'IFRAME_VITE_DEPS_SETTLED' }, '*');
+            }
+        }, POLL_MS);
+    })();
+    </script>
+        <script type="module">
+        try {
+            const { createHotContext } = await import("/@vite/client");
+            const hot = createHotContext("/__builder-bridge-hmr");
+            hot.on("vite:ws:connect", () => window.parent.postMessage({ type: "SANDBOX_WS_CONNECT" }, "*"));
+            hot.on("vite:ws:disconnect", () => window.parent.postMessage({ type: "SANDBOX_WS_DISCONNECT" }, "*"));
+        } catch (e) {
+            window.parent.postMessage({ type: "SANDBOX_WS_ATTACH_FAILED", error: String(e) }, "*");
+        }
+        </script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Demo Webpage</title>
+  <meta name="description" content="Demo provides premium flooring products, free estimates, and professional installation to bring your vision to life." />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --accent: #E8521A;
+      --accent-light: #FF7A3D;
+      --dark: #141414;
+      --dark2: #1f1f1f;
+      --gold: #F5C842;
+      --light: #fafafa;
+      --gray: #6b7280;
+      --border: #e5e7eb;
+    }
+    html { scroll-behavior: smooth; }
+    body { font-family: 'Inter', sans-serif; color: var(--dark); background: #fff; }
+
+    /* ANNOUNCEMENT BAR */
+    .announce {
+      background: var(--dark);
+      color: #fff;
+      text-align: center;
+      padding: 10px 20px;
+      font-size: 13px;
+      font-weight: 500;
+      letter-spacing: 0.3px;
+      display: flex; align-items: center; justify-content: center; gap: 20px;
+      flex-wrap: wrap;
+    }
+    .announce .stars { color: var(--gold); }
+    .announce span { opacity: 0.7; }
+    .announce .sep { opacity: 0.3; }
+
+    /* NAVBAR */
+    nav {
+      position: sticky; top: 0; z-index: 100;
+      background: #fff;
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 40px;
+      height: 64px;
+      box-shadow: 0 1px 12px rgba(0,0,0,0.06);
+    }
+    .logo {
+      font-family: 'Playfair Display', serif;
+      font-size: 22px; font-weight: 900;
+      color: var(--dark);
+      text-decoration: none;
+      letter-spacing: -0.5px;
+    }
+    .logo span { color: var(--accent); }
+    .nav-links { display: flex; align-items: center; gap: 32px; list-style: none; }
+    .nav-links a {
+      text-decoration: none; color: var(--dark);
+      font-size: 14px; font-weight: 500; letter-spacing: 0.2px;
+      transition: color 0.2s;
+    }
+    .nav-links a:hover { color: var(--accent); }
+    .btn-nav {
+      background: var(--dark); color: #fff;
+      padding: 10px 22px; border-radius: 4px;
+      font-size: 13px; font-weight: 700; letter-spacing: 1px;
+      text-decoration: none; text-transform: uppercase;
+      transition: background 0.2s;
+    }
+    .btn-nav:hover { background: var(--accent); color: #fff; }
+    .hamburger { display: none; flex-direction: column; gap: 5px; cursor: pointer; }
+    .hamburger span { width: 24px; height: 2px; background: var(--dark); display: block; }
+
+    /* HERO */
+    .hero {
+      min-height: 100vh;
+      background: url('https://media.base44.com/images/public/6a17c9e88a2060d04b00f825/4895683a8_generated_image.png') center/cover no-repeat;
+      position: relative;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .hero::before {
+      content: '';
+      position: absolute; inset: 0;
+      background: linear-gradient(135deg, rgba(20,20,20,0.78) 0%, rgba(20,20,20,0.55) 100%);
+    }
+    .hero-content {
+      position: relative; z-index: 2;
+      text-align: center; color: #fff;
+      max-width: 800px; padding: 0 24px;
+    }
+    .hero-eyebrow {
+      letter-spacing: 5px; font-size: 12px; font-weight: 600;
+      opacity: 0.75; margin-bottom: 16px; text-transform: uppercase;
+    }
+    .hero h1 {
+      font-family: 'Playfair Display', serif;
+      font-size: clamp(56px, 10vw, 100px);
+      font-weight: 900; line-height: 1;
+      margin-bottom: 24px;
+    }
+    .hero h1 span { color: var(--gold); }
+    .hero p {
+      font-size: 18px; line-height: 1.7;
+      opacity: 0.88; margin-bottom: 40px;
+      max-width: 560px; margin-left: auto; margin-right: auto;
+    }
+    .btn-hero {
+      display: inline-block;
+      background: var(--accent); color: #fff;
+      padding: 16px 40px; border-radius: 4px;
+      font-weight: 700; font-size: 14px; letter-spacing: 2px;
+      text-transform: uppercase; text-decoration: none;
+      transition: background 0.2s, transform 0.2s;
+    }
+    .btn-hero:hover { background: var(--accent-light); transform: translateY(-2px); }
+
+    /* SECTION BASE */
+    section { padding: 96px 40px; }
+    .section-tag {
+      font-size: 11px; font-weight: 700; letter-spacing: 4px;
+      text-transform: uppercase; color: var(--accent);
+      margin-bottom: 12px;
+    }
+    .section-title {
+      font-family: 'Playfair Display', serif;
+      font-size: clamp(32px, 4vw, 52px);
+      font-weight: 800; line-height: 1.15;
+      margin-bottom: 20px;
+    }
+    .section-desc { color: var(--gray); font-size: 17px; line-height: 1.75; max-width: 600px; }
+    .container { max-width: 1200px; margin: 0 auto; }
+
+    /* SERVICES */
+    #services { background: var(--light); }
+    .services-header { text-align: center; margin-bottom: 56px; }
+    .services-header .section-desc { margin: 0 auto; }
+    .services-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px;
+    }
+    .service-card {
+      background: #fff; border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.07);
+      transition: transform 0.25s, box-shadow 0.25s;
+    }
+    .service-card:hover { transform: translateY(-6px); box-shadow: 0 12px 40px rgba(0,0,0,0.13); }
+    .service-card img { width: 100%; height: 220px; object-fit: cover; }
+    .service-card-body { padding: 24px; }
+    .service-card h3 {
+      font-family: 'Playfair Display', serif;
+      font-size: 20px; font-weight: 700; margin-bottom: 10px;
+    }
+    .service-card p { color: var(--gray); font-size: 15px; line-height: 1.6; }
+
+    /* WHY CHOOSE US */
+    #about .container { display: grid; grid-template-columns: 1fr 1fr; gap: 80px; align-items: center; }
+    .about-text .section-desc { margin-bottom: 40px; }
+    .features { display: flex; flex-direction: column; gap: 20px; margin-bottom: 40px; }
+    .feature {
+      display: flex; align-items: flex-start; gap: 16px;
+      padding: 20px; background: var(--light); border-radius: 10px;
+      border-left: 4px solid var(--accent);
+    }
+    .feature-icon { font-size: 28px; flex-shrink: 0; }
+    .feature h4 { font-weight: 700; margin-bottom: 4px; font-size: 16px; }
+    .feature p { color: var(--gray); font-size: 14px; line-height: 1.6; }
+    .btn-outline {
+      display: inline-block;
+      border: 2px solid var(--dark); color: var(--dark);
+      padding: 14px 36px; border-radius: 4px;
+      font-weight: 700; font-size: 13px; letter-spacing: 2px;
+      text-transform: uppercase; text-decoration: none;
+      transition: background 0.2s, color 0.2s;
+    }
+    .btn-outline:hover { background: var(--dark); color: #fff; }
+    .about-image img { width: 100%; border-radius: 16px; box-shadow: 0 20px 60px rgba(0,0,0,0.15); }
+
+    /* PORTFOLIO */
+    #gallery { background: var(--dark); color: #fff; }
+    #gallery .section-tag { color: var(--gold); }
+    #gallery .section-desc { color: rgba(255,255,255,0.65); }
+    .gallery-header { margin-bottom: 48px; }
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr); gap: 20px;
+      margin-bottom: 48px;
+    }
+    .gallery-item { position: relative; overflow: hidden; border-radius: 10px; cursor: pointer; }
+    .gallery-item img {
+      width: 100%; height: 280px; object-fit: cover;
+      transition: transform 0.4s;
+    }
+    .gallery-item:hover img { transform: scale(1.06); }
+    .gallery-overlay {
+      position: absolute; inset: 0;
+      background: linear-gradient(to top, rgba(0,0,0,0.7) 0%, transparent 60%);
+      opacity: 0; transition: opacity 0.3s;
+      display: flex; align-items: flex-end; padding: 20px;
+    }
+    .gallery-item:hover .gallery-overlay { opacity: 1; }
+    .gallery-overlay h4 { color: #fff; font-size: 17px; font-weight: 700; }
+    .gallery-tag {
+      position: absolute; top: 14px; left: 14px;
+      background: var(--accent); color: #fff;
+      font-size: 10px; font-weight: 700; letter-spacing: 2px;
+      text-transform: uppercase; padding: 4px 10px; border-radius: 20px;
+    }
+    .btn-gallery {
+      display: inline-block;
+      border: 2px solid rgba(255,255,255,0.3); color: #fff;
+      padding: 14px 36px; border-radius: 4px;
+      font-weight: 700; font-size: 13px; letter-spacing: 2px;
+      text-transform: uppercase; text-decoration: none;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .btn-gallery:hover { border-color: var(--gold); background: rgba(245,200,66,0.1); }
+
+    /* PROCESS */
+    #process .container { display: grid; grid-template-columns: 1fr 1fr; gap: 80px; align-items: center; }
+    .process-steps { display: flex; flex-direction: column; gap: 32px; }
+    .process-step { display: flex; gap: 24px; align-items: flex-start; }
+    .step-num {
+      font-family: 'Playfair Display', serif;
+      font-size: 42px; font-weight: 900; color: var(--border);
+      line-height: 1; min-width: 60px;
+    }
+    .step-content h4 { font-weight: 700; font-size: 18px; margin-bottom: 6px; }
+    .step-content p { color: var(--gray); font-size: 15px; line-height: 1.6; }
+    .process-images { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .process-images img { width: 100%; border-radius: 12px; object-fit: cover; }
+    .process-images img:first-child { height: 260px; }
+    .process-images img:last-child { height: 260px; margin-top: 32px; }
+
+    /* TESTIMONIALS */
+    #testimonials { background: var(--light); }
+    .testimonials-header { text-align: center; margin-bottom: 56px; }
+    .testimonials-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; }
+    .testimonial-card {
+      background: #fff; padding: 32px;
+      border-radius: 12px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.07);
+      position: relative;
+    }
+    .testimonial-card::before {
+      content: '"'; font-family: 'Playfair Display', serif;
+      font-size: 80px; color: var(--accent); opacity: 0.15;
+      position: absolute; top: -10px; left: 20px; line-height: 1;
+    }
+    .stars { color: var(--gold); font-size: 18px; margin-bottom: 16px; }
+    .testimonial-text { font-size: 15px; line-height: 1.75; color: #444; margin-bottom: 20px; font-style: italic; }
+    .testimonial-author { font-weight: 700; font-size: 14px; color: var(--dark); }
+
+    /* FAQ */
+    #faq { background: #fff; }
+    .faq-header { text-align: center; margin-bottom: 56px; }
+    .faq-list { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+    .faq-item {
+      border: 1px solid var(--border);
+      border-radius: 10px; overflow: hidden;
+    }
+    .faq-question {
+      width: 100%; background: none; border: none;
+      padding: 22px 24px; text-align: left;
+      font-weight: 600; font-size: 16px; cursor: pointer;
+      display: flex; justify-content: space-between; align-items: center;
+      font-family: 'Inter', sans-serif;
+      transition: background 0.2s;
+    }
+    .faq-question:hover { background: var(--light); }
+    .faq-question .icon {
+      font-size: 20px; color: var(--accent); font-weight: 300;
+      transition: transform 0.3s; flex-shrink: 0;
+    }
+    .faq-answer {
+      max-height: 0; overflow: hidden;
+      transition: max-height 0.35s ease, padding 0.35s;
+      padding: 0 24px;
+      color: var(--gray); font-size: 15px; line-height: 1.7;
+    }
+    .faq-item.open .faq-answer { max-height: 200px; padding: 0 24px 22px; }
+    .faq-item.open .icon { transform: rotate(45deg); }
+
+    /* CTA */
+    #contact {
+      background: url('https://media.base44.com/images/public/6a17c9e88a2060d04b00f825/82998ac57_generated_image.png') center/cover no-repeat;
+      position: relative; text-align: center; color: #fff;
+    }
+    #contact::before {
+      content: ''; position: absolute; inset: 0;
+      background: rgba(20,20,20,0.85);
+    }
+    #contact .container { position: relative; z-index: 2; }
+    #contact .section-tag { color: var(--gold); }
+    #contact .section-title { color: #fff; margin: 0 auto 20px; max-width: 600px; }
+    #contact .section-desc { color: rgba(255,255,255,0.7); margin: 0 auto 40px; text-align: center; }
+    .btn-accent {
+      display: inline-block;
+      background: var(--accent); color: #fff;
+      padding: 16px 44px; border-radius: 4px;
+      font-weight: 700; font-size: 14px; letter-spacing: 2px;
+      text-transform: uppercase; text-decoration: none;
+      transition: background 0.2s, transform 0.2s;
+    }
+    .btn-accent:hover { background: var(--accent-light); transform: translateY(-2px); }
+
+    /* FOOTER */
+    footer {
+      background: var(--dark2); color: rgba(255,255,255,0.5);
+      padding: 28px 40px; text-align: center; font-size: 13px;
+    }
+    footer .logo-footer {
+      font-family: 'Playfair Display', serif;
+      font-size: 18px; font-weight: 900; color: #fff;
+      display: block; margin-bottom: 12px;
+    }
+    footer .logo-footer span { color: var(--accent); }
+
+    /* RESPONSIVE */
+    @media (max-width: 900px) {
+      nav { padding: 0 20px; }
+      .nav-links, .btn-nav { display: none; }
+      .hamburger { display: flex; }
+      .nav-links.open {
+        display: flex; flex-direction: column;
+        position: fixed; top: 64px; left: 0; right: 0;
+        background: #fff; padding: 24px; gap: 20px;
+        border-bottom: 1px solid var(--border);
+        z-index: 99;
+      }
+      .nav-links.open .btn-nav { display: block; }
+      section { padding: 64px 20px; }
+      .services-grid { grid-template-columns: 1fr; }
+      #about .container { grid-template-columns: 1fr; gap: 40px; }
+      .gallery-grid { grid-template-columns: 1fr; }
+      #process .container { grid-template-columns: 1fr; gap: 40px; }
+      .process-images { grid-template-columns: 1fr; }
+      .process-images img:last-child { margin-top: 0; }
+      .testimonials-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ANNOUNCEMENT BAR -->
+  <div class="announce">
+    <span>Free Installation on Selected Services</span>
+    <span class="sep">|</span>
+    <span>Call Us: +63 912 345 6789 | demo@iagencydemo.ph</span>
+    <span class="stars">★★★★★</span>
+  </div>
+
+  <!-- NAVBAR -->
+  <nav id="navbar">
+    <a href="#" class="logo">Demo<span>.</span></a>
+    <ul class="nav-links" id="navLinks">
+      <li><a href="#services">Services</a></li>
+      <li><a href="#gallery">Gallery</a></li>
+      <li><a href="#process">Process</a></li>
+      <li><a href="#about">About</a></li>
+      <li><a href="#contact">Contact</a></li>
+      <li><a href="https://web.facebook.com/iAgencyPH" target="_blank" class="btn-nav">Inquire Now</a></li>
+    </ul>
+    <div class="hamburger" id="hamburger" onclick="toggleMenu()">
+      <span></span><span></span><span></span>
+    </div>
+  </nav>
+
+  <!-- HERO -->
+  <section class="hero" id="home">
+    <div class="hero-content">
+      <p class="hero-eyebrow">Home Renovation Philippines</p>
+      <h1>Demo<span>.</span></h1>
+      <p>Turn your floors into stunning features. We provide premium flooring products, free estimates, and professional installation to bring your vision to life.</p>
+      <a href="https://web.facebook.com/iAgencyPH" target="_blank" class="btn-hero">Inquire Now</a>
+    </div>
+  </section>
+
+  <!-- SERVICES -->
+  <section id="services">
+    <div class="container">
+      <div class="services-header">
+        <p class="section-tag">What We Offer</p>
+        <h2 class="section-title">Our Services</h2>
+        <p class="section-desc">We deliver end-to-end flooring and interior solutions — from material selection to professional installation.</p>
+      </div>
+      <div class="services-grid">
+        <div class="service-card">
+          <img src="https://media.base44.com/images/public/6a17c9e88a2060d04b00f825/82998ac57_generated_image.png" alt="Flooring Installation" />
+          <div class="service-card-body">
+            <h3>Flooring Installation</h3>
+            <p>Expert installation of vinyl, SPC, and hardwood flooring tailored to your space. Clean, precise, and built to last.</p>
+          </div>
+        </div>
+        <div class="service-card">
+          <img src="https://media.base44.com/images/public/6a17c9e88a2060d04b00f825/d5788d1f7_generated_image.png" alt="Wood Design Interior" />
+          <div class="service-card-body">
+            <h3>Wood Design Interior</h3>
+            <p>Beautiful wood-inspired interiors that combine aesthetics and affordability — perfect for modern Filipino homes.</p>
+          </div>
+        </div>
+        <div class="service-card">
+          <img src="https://media.base44.com/images/public/6a17c9e88a2060d04b00f825/e16f9658d_generated_image.png" alt="Repair & Replacement" />
+          <div class="service-card-body">
+            <h3>Repair &amp; Replacement</h3>
+            <p>Restore worn floors and surfaces back to their original beauty with our skilled repair and replacement services.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- WHY CHOOSE US -->
+  <section id="about">
+    <div class="container">
+      <div class="about-text">
+        <p class="section-tag">Why Choose Us</p>
+        <h2 class="section-title">Demo: Smarter Way to Upgrade Your Space</h2>
+        <p class="section-desc">With our premium flooring products, every corner of your space becomes a reflection of your style. Designed for long-lasting comfort and crafted for timeless appeal.</p>
+        <div class="features">
+          <div class="feature">
+            <div class="feature-icon">🪵</div>
+            <div>
+              <h4>Premium Materials</h4>
+              <p>We source only top-grade vinyl, SPC, and hardwood materials that stand the test of time and heavy foot traffic.</p>
+            </div>
+          </div>
+          <div class="feature">
+            <div class="feature-icon">💰</div>
+            <div>
+              <h4>Value For Money</h4>
+              <p>Competitive pricing without compromising quality. We offer free site visits and transparent quotations.</p>
+            </div>
+          </div>
+          <div class="feature">
+            <div class="feature-icon">🔨</div>
+            <div>
+              <h4>Expert Installation</h4>
+              <p>Our skilled team delivers clean, precise installation with minimal disruption to your home or business.</p>
+            </div>
+          </div>
+        </div>
+        <a href="https://web.facebook.com/iAgencyPH" target="_blank" class="btn-outline">Get In Touch</a>
+      </div>
+      <div class="about-image">
+        <img src="https://media.base44.com/images/public/6a17c9e88a2060d04b00f825/4895683a8_generated_image.png" alt="Demo craftsmanship" />
+      </div>
+    </div>
+  </section>
+
+  <!-- PORTFOLIO -->
+  <section id="gallery">
+    <div class="container">
+      <div class="gallery-header">
+        <p class="section-tag">Portfolio</p>
+        <h2 class="section-title">Featured Projects</h2>
+        <p class="section-desc">A glimpse of the beautiful spaces we've transformed across the Philippines.</p>
+      </div>
+      <div class="gallery-grid">
+        <div class="gallery-item">
+          <img src="https://media.base44.com/images/public/6a17c9e88a2060d04b00f825/d5788d1f7_generated_image.png" alt="Wood Panel Accent Wall" />
+          <span class="gallery-tag">Featured</span>
+          <div class="gallery-overlay"><h4>Wood Panel Accent Wall</h4></div>
+        </div>
+        <div class="gallery-item">
+          <img src="https://media.base44.com/images/public/6a17c9e88a2060d04b00f825/e16f9658d_generated_image.png" alt="Flooring Samples" />
+          <span class="gallery-tag">Popular</span>
+          <div class="gallery-overlay"><h4>Flooring Samples</h4></div>
+        </div>
+        <div class="gallery-item">
+          <img src="https://media.base44.com/images/public/6a17c9e88a2060d04b00f825/4895683a8_generated_image.png" alt="Residential Project" />
+          <span class="gallery-tag">New</span>
+          <div class="gallery-overlay"><h4>Residential Luxury Floor</h4></div>
+        </div>
+      </div>
+      <div style="text-align:center;">
+        <a href="https://web.facebook.com/iAgencyPH" target="_blank" class="btn-gallery">View More Projects</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- PROCESS -->
+  <section id="process">
+    <div class="container">
+      <div>
+        <p class="section-tag">Our Work</p>
+        <h2 class="section-title">Built on Years of Craftsmanship and Care</h2>
+        <p class="section-desc" style="margin-bottom:48px;">At Demo, we've spent years perfecting the art of flooring and interior solutions. Our commitment to quality materials and expert craftsmanship has made us a trusted choice.</p>
+        <div class="process-steps">
+          <div class="process-step">
+            <div class="step-num">01</div>
+            <div class="step-content">
+              <h4>Free Site Visit &amp; Consultation</h4>
+              <p>We come to you — assess your space, understand your vision, and provide expert recommendations.</p>
+            </div>
+          </div>
+          <div class="process-step">
+            <div class="step-num">02</div>
+            <div class="step-content">
+              <h4>Material Selection &amp; Quotation</h4>
+              <p>Choose from our wide range of premium materials. We provide transparent, no-surprise pricing.</p>
+            </div>
+          </div>
+          <div class="process-step">
+            <div class="step-num">03</div>
+            <div class="step-content">
+              <h4>Professional Installation</h4>
+              <p>Our skilled team installs with precision and care, leaving your space spotless and stunning.</p>
+            </div>
+          </div>
+          <div class="process-step">
+            <div class="step-num">04</div>
+            <div class="step-content">
+              <h4>Final Inspection &amp; Handover</h4>
+              <p>We walk you through the completed work and ensure you're 100% satisfied before we leave.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="process-images">
+        <img src="https://media.base44.com/images/public/6a17c9e88a2060d04b00f825/7cd824f21_generated_image.png" alt="Process 1" />
+        <img src="https://media.base44.com/images/public/6a17c9e88a2060d04b00f825/924e2bede_generated_image.png" alt="Process 2" />
+      </div>
+    </div>
+  </section>
+
+  <!-- TESTIMONIALS -->
+  <section id="testimonials">
+    <div class="container">
+      <div class="testimonials-header">
+        <p class="section-tag">Testimonials</p>
+        <h2 class="section-title">Real Feedback from Satisfied Customers</h2>
+      </div>
+      <div class="testimonials-grid">
+        <div class="testimonial-card">
+          <div class="stars">★★★★★</div>
+          <p class="testimonial-text">"We are so pleased with the quality of the flooring. The team was professional and efficient. It still looks so amazing after months — I will recommend Demo to all my friends!"</p>
+          <span class="testimonial-author">— Maria S.</span>
+        </div>
+        <div class="testimonial-card">
+          <div class="stars">★★★★★</div>
+          <p class="testimonial-text">"Ang ganda ng result! Very affordable and high quality pa. The installation team was fast and clean. Sobrang satisfied ako sa Demo. Definitely will hire again for our next room."</p>
+          <span class="testimonial-author">— Roberto D.</span>
+        </div>
+        <div class="testimonial-card">
+          <div class="stars">★★★★★</div>
+          <p class="testimonial-text">"Absolutely gorgeous! You guys made my home look so good. The free installation was a huge plus. Love the end result and the whole experience was smooth from start to finish."</p>
+          <span class="testimonial-author">— Liza T.</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section id="faq">
+    <div class="container">
+      <div class="faq-header">
+        <p class="section-tag">FAQ</p>
+        <h2 class="section-title">Common Questions</h2>
+      </div>
+      <div class="faq-list">
+        <div class="faq-item">
+          <button class="faq-question" onclick="toggleFaq(this)">
+            What flooring types do you install?
+            <span class="icon">+</span>
+          </button>
+          <div class="faq-answer">We install a wide variety of flooring types including SPC (Stone Plastic Composite), vinyl plank, laminate, hardwood, and engineered wood flooring for both residential and commercial spaces.</div>
+        </div>
+        <div class="faq-item">
+          <button class="faq-question" onclick="toggleFaq(this)">
+            Do you offer free installation?
+            <span class="icon">+</span>
+          </button>
+          <div class="faq-answer">Yes! We offer free installation on selected products and services. Contact us to find out which of our current offerings include complimentary installation.</div>
+        </div>
+        <div class="faq-item">
+          <button class="faq-question" onclick="toggleFaq(this)">
+            How long does a typical flooring installation take?
+            <span class="icon">+</span>
+          </button>
+          <div class="faq-answer">Most standard room installations are completed within 1–2 days. Larger projects or those requiring subfloor preparation may take longer. We'll give you a clear timeline during your consultation.</div>
+        </div>
+        <div class="faq-item">
+          <button class="faq-question" onclick="toggleFaq(this)">
+            Do you offer subfloor preparation?
+            <span class="icon">+</span>
+          </button>
+          <div class="faq-answer">Yes, we assess and prepare the subfloor before installation to ensure a smooth, durable finish. This is included in our full-service packages.</div>
+        </div>
+        <div class="faq-item">
+          <button class="faq-question" onclick="toggleFaq(this)">
+            Do you service areas outside Metro Manila?
+            <span class="icon">+</span>
+          </button>
+          <div class="faq-answer">We primarily serve Metro Manila and nearby areas, but we do accommodate projects in key provincial cities. Please reach out and we'll let you know if we can service your location.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA / CONTACT -->
+  <section id="contact">
+    <div class="container">
+      <p class="section-tag">Ready to Transform Your Space?</p>
+      <h2 class="section-title">Got Something In Mind?</h2>
+      <p class="section-desc">Our dedicated team is here to assist you every step of the way. Reach out and let's build something beautiful together.</p>
+      <a href="https://web.facebook.com/iAgencyPH" target="_blank" class="btn-accent">Inquire Now</a>
+    </div>
+  </section>
+
+  <!-- FOOTER -->
+  <footer>
+    <span class="logo-footer">Demo<span>.</span></span>
+    <p>© 2025 Demo. All rights reserved. Home Renovation Philippines.</p>
+  </footer>
+
+  <script>
+    // Mobile menu toggle
+    function toggleMenu() {
+      const links = document.getElementById('navLinks');
+      links.classList.toggle('open');
+    }
+
+    // Close menu on link click
+    document.querySelectorAll('.nav-links a').forEach(link => {
+      link.addEventListener('click', () => {
+        document.getElementById('navLinks').classList.remove('open');
+      });
+    });
+
+    // FAQ accordion
+    function toggleFaq(btn) {
+      const item = btn.parentElement;
+      const isOpen = item.classList.contains('open');
+      document.querySelectorAll('.faq-item').forEach(el => el.classList.remove('open'));
+      if (!isOpen) item.classList.add('open');
+    }
+
+    // Sticky nav shadow on scroll
+    window.addEventListener('scroll', () => {
+      const nav = document.getElementById('navbar');
+      nav.style.boxShadow = window.scrollY > 10
+        ? '0 4px 20px rgba(0,0,0,0.1)'
+        : '0 1px 12px rgba(0,0,0,0.06)';
+    });
+  </script>
+</body>
+</html>
